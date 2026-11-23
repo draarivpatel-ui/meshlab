@@ -58,13 +58,20 @@ function boot(options = {}) {
     stack[stack.length - 1].appendChild(el); if (!voidTags.has(el.tagName) && !token[0].endsWith('/>')) stack.push(el);
   }
   document.documentElement = shell.getElementsByTagName('html')[0]; document.body = shell.getElementsByTagName('body')[0];
+  const windowListeners = new Map();
   const sandbox = { document, console, Blob, URL: { createObjectURL(blob) { const url = 'blob:fixture-' + ++nextURL; blobs.set(url, blob); return url; }, revokeObjectURL(url) { blobs.delete(url); } },
     matchMedia: () => ({ matches: !!options.reducedMotion }), setTimeout: fn => { timers.push(fn); return timers.length; },
-    requestAnimationFrame: fn => { const id = ++nextFrame; frames.set(id, fn); return id; }, cancelAnimationFrame: id => frames.delete(id) };
+    requestAnimationFrame: fn => { const id = ++nextFrame; frames.set(id, fn); return id; }, cancelAnimationFrame: id => frames.delete(id),
+    location: { hash: options.hash || '', pathname: '/index.html', search: '' } };
+  sandbox.history = { replaceState(a, b, url) { if (typeof url === 'string' && url.indexOf('#') >= 0) sandbox.location.hash = url.slice(url.indexOf('#')); } };
+  sandbox.addEventListener = (name, fn) => { if (!windowListeners.has(name)) windowListeners.set(name, []); windowListeners.get(name).push(fn); };
+  sandbox.dispatchWindowEvent = name => { for (const fn of windowListeners.get(name) || []) fn({ target: sandbox }); };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  for (const filename of ['field.js', 'fem.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, filename), 'utf8'), sandbox, { filename });
+  for (const filename of ['field.js', 'fem.js', 'fem-lab.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, filename), 'utf8'), sandbox, { filename });
   return { document, sandbox, ids, downloads, blobs, frames, timers, $: id => ids.get(id),
+    hash(value) { if (value !== undefined) sandbox.location.hash = value; return sandbox.location.hash; },
+    hashchange() { sandbox.dispatchWindowEvent('hashchange'); },
     input(id, value, event = 'input') { const el = ids.get(id); el.value = String(value); el.dispatch(event); },
     frame(time) { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(fn => fn(time)); },
     runTimers() { timers.splice(0).forEach(fn => fn()); },

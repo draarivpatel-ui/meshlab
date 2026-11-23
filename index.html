@@ -183,6 +183,88 @@
   <p class="table-foot" id="table-foot"></p>
 </section>
 
+<section class="lab-panel" aria-labelledby="lab-title">
+  <div class="table-head">
+    <div>
+      <h2 id="lab-title">FEM VERIFICATION LAB</h2>
+    </div>
+    <div class="lab-controls">
+      <label class="table-filter">
+        <span class="field-label">PROBLEM</span>
+        <select id="lab-problem" aria-label="Select a verification problem"></select>
+      </label>
+      <label class="table-filter">
+        <span class="field-label">SWEEP</span>
+        <select id="lab-levels" aria-label="Select the h-refinement sweep">
+          <option value="standard">Coarse to extra fine</option>
+          <option value="deep">Coarse to ultra</option>
+          <option value="quick">Coarse to fine</option>
+        </select>
+      </label>
+      <label class="table-filter">
+        <span class="field-label">QUALITY LEVEL</span>
+        <select id="lab-quality-level" aria-label="Select the mesh level for element quality"></select>
+      </label>
+      <button type="button" id="lab-run" class="check-btn">RUN CONVERGENCE SWEEP</button>
+      <button type="button" id="lab-selftest-btn" class="check-btn">RUN SELF-TESTS</button>
+      <button type="button" id="lab-bookmark" class="check-btn" title="Encode the current workbench state into the page URL">BOOKMARK URL</button>
+    </div>
+  </div>
+  <p class="lab-problem-note" id="lab-problem-note"></p>
+  <div class="lab-body">
+    <div class="card lab-chart-card">
+      <div class="card-head"><h2>LOG-LOG CONVERGENCE</h2><span class="card-badge" id="lab-slope-badge">IDLE</span></div>
+      <svg id="lab-chart" role="img" aria-label="Log-log chart of relative error versus element diameter"></svg>
+      <div class="lab-legend" id="lab-chart-legend"></div>
+    </div>
+    <div class="card lab-checks-card">
+      <div class="card-head"><h2>MATRIX AND PATCH CHECKS</h2><span class="card-badge" id="lab-checks-badge">IDLE</span></div>
+      <table class="kv-table" id="lab-checks-table"><tbody id="lab-checks-tbody"></tbody></table>
+      <div class="lab-digest" id="lab-digest">Run a sweep to stamp a report digest.</div>
+      <div class="lab-export-row" role="group" aria-label="Verification report exports">
+        <button type="button" class="dl-btn" data-lab-export="json" disabled title="Checksummed JSON verification report">.JSON</button>
+        <button type="button" class="dl-btn" data-lab-export="csv" disabled title="Formula-safe convergence table">.CSV</button>
+        <button type="button" class="dl-btn" data-lab-export="md" disabled title="Markdown verification report">.MD</button>
+        <button type="button" class="dl-btn" data-lab-export="vtk" disabled title="VTK grid of the finest mesh with the nodal error field">.VTK</button>
+        <button type="button" id="lab-verify" class="dl-btn" disabled title="Rehash the report and compare it to the embedded digest">VERIFY</button>
+        <button type="button" id="lab-tamper" class="dl-btn" disabled title="Mutate one value and prove the digest catches it">TAMPER TEST</button>
+      </div>
+      <p class="lab-verify-msg" id="lab-verify-msg" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+  <div class="table-scroll" tabindex="0" aria-label="Scrollable convergence results">
+    <table class="data-table" id="lab-table">
+      <thead>
+        <tr>
+          <th scope="col">LEVEL</th>
+          <th scope="col">NODES</th>
+          <th scope="col">TRIANGLES</th>
+          <th scope="col">h (m)</th>
+          <th scope="col">L2 REL.</th>
+          <th scope="col">p (L2)</th>
+          <th scope="col">ENERGY REL.</th>
+          <th scope="col">p (E)</th>
+          <th scope="col">MIN ANGLE</th>
+          <th scope="col">MAX ASPECT</th>
+          <th scope="col">MAX SKEW</th>
+          <th scope="col">PCG IT</th>
+        </tr>
+      </thead>
+      <tbody id="lab-tbody"></tbody>
+    </table>
+  </div>
+  <div class="lab-columns">
+    <div class="card">
+      <div class="card-head"><h2>ELEMENT QUALITY</h2><span class="card-badge" id="lab-quality-badge">IDLE</span></div>
+      <div class="lab-quality" id="lab-quality"><p class="lab-hint">Run a sweep to fill the quality histograms.</p></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>SELF-TESTS</h2><span class="card-badge" id="lab-selftest-badge">IDLE</span></div>
+      <div class="lab-selftest" id="lab-selftest-panel"><p class="lab-hint">Press RUN SELF-TESTS to execute the in-page numerical checks.</p></div>
+    </div>
+  </div>
+</section>
+
 <footer class="site-footer">
   <span>MESHLAB <span class="foot-sep">/</span> OPEN SOURCE STRUCTURAL ANALYSIS</span>
   <span>MIT LICENSE <span class="foot-sep">/</span> 2026</span>
@@ -191,6 +273,7 @@
 
 <script src="field.js"></script>
 <script src="fem.js"></script>
+<script src="fem-lab.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

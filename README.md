@@ -60,10 +60,10 @@ The force count in `m + r - dj` is reported alongside the solved stiffness syste
 ## Verification
 
 ```sh
-node --test --test-reporter=spec test.js numerics.test.js ui.test.js
+node --test --test-reporter=spec test.js numerics.test.js ui.test.js femlab.test.js lab-ui.test.js
 ```
 
-**218 tests passed, 0 failed, 0 skipped.** The suites contain 102 structural/export checks, 78 numerical and edge case checks, and 38 DOM/interface checks. All test code uses built in Node modules.
+**463 tests passed, 0 failed, 0 skipped.** The suites contain 102 structural/export checks, 78 numerical and edge case checks, 38 DOM/interface checks, 172 verification-lab engine checks and 73 lab DOM checks. All test code uses built in Node modules.
 
 | Reproduced check | Verified value |
 | --- | --- |
@@ -82,19 +82,33 @@ node --test --test-reporter=spec test.js numerics.test.js ui.test.js
 
 DOM tests load the actual HTML and all browser scripts into a browser contract fixture. They exercise all ten presets, controls, numeric SVG attributes, mode animation, keyboard inspection, download generation, error recovery and round-trip checks. They verify bindings and behavior; browser layout and screen rendering are separate from this fixture.
 
-Syntax can be checked without running the app:
+### Verification lab
+
+The FEM VERIFICATION LAB panel measures solver correctness directly:
+
+- **h-refinement sweeps:** four manufactured/closed-form problems (manufactured sine, harmonic quadratic, exact affine reproduction, annulus radial conduction) across coarse, medium, fine, extra-fine and ultra meshes. Relative L2 and energy norms integrate on a seven-point degree-5 triangle rule; observed orders `p = log(e1/e2) / log(h1/h2)` are measured, not assumed.
+- **Exact boundary handling:** Dirichlet data is the exact solution evaluated per boundary node on every level.
+- **Element quality:** per-element minimum angle, circumradius/inradius aspect ratio and equilateral-normalized skewness, with three histograms and worst-value summaries per level.
+- **Matrix checks:** `||K - K^T||_inf < 1e-12` on every sweep mesh, positive diagonals, Laplace null-space row sums, a dense Cholesky SPD witness on small systems and a PCG curvature witness on all systems; the CST plate stiffness matrix is checked the same way.
+- **Irons patch tests:** a prescribed linear field is reproduced at interior nodes below `1e-10` on rectangle, L and annulus domains; a constant-stress CST patch test holds below `1e-9` relative.
+- **Checksummed reports:** the sweep produces a deterministic report (no timestamps) stamped with a pure-JavaScript FIPS 180-4 SHA-256 digest, honestly labeled as an unkeyed tamper-detection digest, plus in-page verify and tamper demonstrations. Reports export as JSON, formula-safe CSV, Markdown and a legacy ASCII VTK grid of the finest mesh carrying the nodal error field.
+- **URL bookmarks:** the whole workbench state encodes into a strict `#ml=` hash; malformed keys, values or versions are rejected rather than coerced.
+- **In-page self-tests:** RUN SELF-TESTS executes a 22-check battery live in the browser: SHA-256 known-answer vectors, symmetry and SPD witnesses, patch tests, monotonic refinement, positive Jacobians, CSV escaping, tamper detection, codec round-trip and the observed-slope band.
 
 ```sh
 node --check field.js
 node --check fem.js
+node --check fem-lab.js
 node --check app.js
 node --check test.js
 node --check numerics.test.js
 node --check dom-fixture.js
 node --check ui.test.js
+node --check femlab.test.js
+node --check lab-ui.test.js
 ```
 
-All seven scripts pass syntax checks.
+All ten scripts pass syntax checks.
 
 ## Interface and accessibility
 
@@ -129,7 +143,7 @@ A restrictive `Content-Security-Policy` meta confines the page (`default-src 'no
 
 Open `index.html`, or serve this directory with any static file server. GitHub Pages needs no build command; `.nojekyll` is included.
 
-Browser script order is `field.js`, `fem.js`, then `app.js`. In Node:
+Browser script order is `field.js`, `fem.js`, `fem-lab.js`, then `app.js`. In Node:
 
 ```js
 const MeshLab = require('./fem.js');
@@ -149,12 +163,14 @@ The perforated plate has finite width and a stair step approximation of the hole
 | File | Purpose |
 | --- | --- |
 | `index.html`, `style.css` | Static semantic shell and responsive themes |
-| `app.js` | Scenario state, SVG rendering, inspection, verification and exports |
+| `app.js` | Scenario state, SVG rendering, inspection, verification, lab UI and exports |
 | `fem.js` | Structural solver, presets and public UMD API |
 | `field.js` | Delaunay mesh, sparse PCG and scalar Poisson FEM |
+| `fem-lab.js` | Convergence sweeps, quality metrics, patch tests, checksummed reports, bookmark codec |
 | `test.js` | Structural and export regression tests |
 | `numerics.test.js` | Solver edge cases and independent math checks |
-| `ui.test.js`, `dom-fixture.js` | Actual shell/browser-script contract tests |
+| `femlab.test.js` | Verification-lab engine checks |
+| `ui.test.js`, `lab-ui.test.js`, `dom-fixture.js` | Actual shell/browser-script contract tests |
 | `DEVPOST_UPGRADE.md` | Submission narrative with reproduced numbers |
 
 ## License

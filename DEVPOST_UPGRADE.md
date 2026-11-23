@@ -51,16 +51,22 @@ A hostile adversarial review then probed every input path. The worst finding was
 - Every solve balances forces and moments about the origin; residuals are shown for 2D, 3D and plate models.
 - JSON reports embed a SHA-256 integrity hash, and formula-safe CSV exports protect spreadsheet users.
 - A restrictive Content-Security-Policy confines scripts to same-directory code and blocks all other resource types; only style attributes keep a narrow inline allowance for data-driven rendering.
+- A dedicated verification lab measures correctness instead of asserting it: h-refinement sweeps on four manufactured/closed-form problems return observed L2 and energy convergence orders on a log-log chart against O(h) and O(h^2) references.
+- Element quality is inspectable per mesh: minimum angle, aspect ratio and skewness histograms with worst-value summaries at every refinement level.
+- Stiffness checks run live: `||K - K^T||_inf < 1e-12`, positive diagonals, Laplace null-space row sums, Cholesky and PCG positive-definiteness witnesses, plus an exact CST constant-stress patch test and scalar Irons patch tests on three domain shapes.
+- Sweep reports are deterministic and SHA-256 stamped (unkeyed tamper detection, honestly labeled) and export as JSON, CSV, Markdown and legacy ASCII VTK; the in-page VERIFY and TAMPER buttons prove the digest works.
+- The whole workbench state bookmarks into a strict `#ml=` URL hash that rejects malformed keys and values instead of coercing them.
+- RUN SELF-TESTS executes a 22-check live battery in the page: FIPS 180-4 SHA-256 vectors, symmetry, patch tests, monotonic refinement, positive Jacobians, CSV escaping, tamper detection and the codec round-trip.
 
 ## Verification numbers
 
 Reproduced with:
 
 ```sh
-node --test --test-reporter=spec test.js numerics.test.js ui.test.js
+node --test --test-reporter=spec test.js numerics.test.js ui.test.js femlab.test.js lab-ui.test.js
 ```
 
-The run passes **218 tests with 0 failures, 0 skipped and 0 cancelled**: 102 structural/export checks, 78 numerical edge case checks and 38 DOM/interface checks. All seven JavaScript source and test files also pass `node --check`.
+The run passes **463 tests with 0 failures, 0 skipped and 0 cancelled**: 102 structural/export checks, 78 numerical edge case checks, 38 DOM/interface checks, 172 verification-lab engine checks and 73 lab DOM checks. All ten JavaScript source and test files also pass `node --check`.
 
 | Measurement | Reproduced value |
 | --- | --- |
@@ -81,6 +87,14 @@ The run passes **218 tests with 0 failures, 0 skipped and 0 cancelled**: 102 str
 | Global moment residual | Below 1e-10 relative on every truss preset and the CST plate |
 | JSON integrity hash | Compact report reserializes to the embedded SHA-256 value on every engine |
 | Theme text contrast | Primary, secondary and status text meet automated 4.5:1 panel-background checks in both themes |
+| Manufactured sine h-sweep | p(L2) = 2.037, p(E) = 1.023 over coarse-to-extra-fine |
+| Scalar Irons patch test | Interior nodal residual 5.73e-13, bound 1e-10 |
+| CST constant-stress patch | Relative residual 6.65e-15, bound 1e-12 |
+| Stiffness symmetry | `||K - K^T||_inf` below 1e-12 on every sweep mesh and the plate |
+| Refinement monotonicity | L2 and energy errors strictly decrease on every manufactured sweep |
+| Re-solve reproducibility | Finest mesh re-solve differs by exactly 0 |
+| In-page self-tests | 22 checks, all pass, including four FIPS 180-4 SHA-256 vectors |
+| Strict `#ml=` bookmark | Full state round-trips; malformed keys and values reject |
 
 DOM verification loads the actual HTML and all browser scripts into a browser contract fixture. It exercises every preset and supported view, all sliders and overlays, keyboard inspection, mode animation, downloads, errors and round-trip checks. The fixture verifies behavior and bindings; it does not measure browser layout or screen rendering.
 

@@ -169,6 +169,7 @@
       state.solvedLoad = state.load;
       $('solve-status').textContent = 'SOLVED';
       $('solve-status').setAttribute('data-state', 'good');
+      syncHash();
     } catch (error) {
       Object.assign(state, snapshot);
       $('preset-select').value = state.key;
@@ -1426,7 +1427,10 @@
     var labels = state.kind === 'field' ? ['All triangles', 'At least 50 C', 'Below 50 C', 'Above 90% of peak'] :
       state.kind === 'plate' ? ['All triangles', 'All stress states', 'All stress states', 'Above yield limit'] : ['All members', 'Tension only', 'Compression only', 'Critical only'];
     Array.prototype.forEach.call(filterOptions, function (option, i) { option.textContent = labels[i]; option.disabled = state.kind === 'plate' && (i === 1 || i === 2); });
-    Array.prototype.forEach.call(document.getElementsByClassName('dl-btn'), function (b) { b.disabled = state.kind === 'field' && b.getAttribute('data-export') === 'inp'; });
+    Array.prototype.forEach.call(document.getElementsByClassName('dl-btn'), function (b) {
+      if (b.getAttribute('data-lab-export') || b.getAttribute('id') === 'lab-verify' || b.getAttribute('id') === 'lab-tamper') return;
+      b.disabled = state.kind === 'field' && b.getAttribute('data-export') === 'inp';
+    });
     if (state.kind === 'field') { renderFieldAll(); renderVerification(); renderModeScrub(); resetInspection(); return; }
     renderHeader();
     renderStats();
@@ -1717,6 +1721,346 @@
     } catch (error) { $('status-message').textContent = 'CHECK / ' + error.message; }
   }
 
+  /* ---------- FEM verification lab ---------- */
+
+  var LAB = (typeof window !== 'undefined' && window.MeshLabLab) ||
+    (typeof globalThis !== 'undefined' ? globalThis.MeshLabLab : null);
+  var lab = { problem: 'mms-sine', levels: 'standard', qualityLevel: -1,
+    sweep: null, report: null, selfTests: null };
+
+  function labStateForUrl() {
+    return { p: state.key, v: state.view, l: state.load, s: state.scale,
+      r: state.resolution, gh: state.ghost, rx: state.reactions, g: state.grid,
+      f: state.filter, t: state.theme, m: state.modeIndex, ph: state.phase };
+  }
+
+  function syncHash() {
+    if (!LAB || typeof history === 'undefined' || typeof history.replaceState !== 'function') return;
+    try { history.replaceState(null, '', LAB.encodeBookmarkHash(labStateForUrl())); } catch (e) { /* file contexts can refuse */ }
+  }
+
+  function applyHashState(dec) {
+    if (dec.p) state.key = dec.p;
+    if (dec.v) state.view = dec.v;
+    if (dec.l !== undefined) state.load = clamp(dec.l, 0, 5);
+    if (dec.s !== undefined) state.scale = clamp(dec.s, 1, 500);
+    if (dec.r !== undefined) state.resolution = clamp(dec.r, 0.5, 3);
+    if (dec.gh !== undefined) { state.ghost = dec.gh; $('toggle-ghost').checked = dec.gh; }
+    if (dec.rx !== undefined) { state.reactions = dec.rx; $('toggle-reactions').checked = dec.rx; }
+    if (dec.g !== undefined) { state.grid = dec.g; $('toggle-grid').checked = dec.g; }
+    if (dec.f !== undefined) state.filter = dec.f;
+    if (dec.t) setTheme(dec.t);
+    if (dec.m !== undefined) state.modeIndex = Math.max(0, Math.floor(dec.m));
+    if (dec.ph !== undefined) state.phase = clamp(dec.ph, 0, 360);
+  }
+
+  /* compute() rebuilds the model and resets the mode selection, so the
+     bookmark's mode index and phase must be re-applied after it. */
+  function restoreHashState(dec) {
+    applyHashState(dec);
+    updateAnalysis(state.key);
+    if (dec.m !== undefined && state.modes && state.modes.modes.length) {
+      state.modeIndex = clamp(Math.floor(dec.m), 0, state.modes.modes.length - 1);
+    }
+    if (dec.ph !== undefined) state.phase = clamp(dec.ph, 0, 360);
+    if (dec.m !== undefined || dec.ph !== undefined) { renderModeScrub(); renderCanvas(); }
+    syncHash();
+  }
+
+  function labBadge(id, text, ok) {
+    var b = $(id);
+    if (!b) return;
+    b.textContent = text;
+    if (ok === true) b.setAttribute('data-state', 'good');
+    else if (ok === false) b.setAttribute('data-state', 'critical');
+    else b.removeAttribute('data-state');
+  }
+
+  function labSetMsg(text, ok) {
+    var m = $('lab-verify-msg');
+    if (!m) return;
+    m.textContent = text;
+    if (ok === true) m.setAttribute('data-state', 'good');
+    else if (ok === false) m.setAttribute('data-state', 'critical');
+    else m.removeAttribute('data-state');
+  }
+
+  function labProblemNote() {
+    var el = $('lab-problem-note');
+    if (!el || !LAB) return;
+    var p = LAB.listProblems().filter(function (x) { return x.key === lab.problem; })[0];
+    if (!p) { el.textContent = ''; return; }
+    el.textContent = p.name + ' :: ' + p.pde + ' :: ' + p.boundaryRule +
+      (p.expectL2 ? ' :: expected orders p(L2) = ' + p.expectL2 + ', p(E) = ' + p.expectEnergy : ' :: exact reproduction expected') +
+      ' :: ' + p.note;
+  }
+
+  function runLabSweep() {
+    if (!LAB) { labSetMsg('The lab module did not load.', false); return; }
+    labSetMsg('Running the sweep...');
+    try {
+      lab.sweep = LAB.runSweep(lab.problem, lab.levels);
+      lab.report = LAB.buildReport(lab.sweep);
+      if (lab.qualityLevel < 0 || lab.qualityLevel >= lab.sweep.rows.length) {
+        lab.qualityLevel = lab.sweep.rows.length - 1;
+      }
+      renderLab();
+      var s = lab.sweep;
+      labSetMsg('Sweep complete: p(L2) = ' + s.slopes.l2.toFixed(3) + ', p(E) = ' + s.slopes.energy.toFixed(3) +
+        '. Digest ' + lab.report.integrity.hash.slice(0, 20) + '...', s.checks.stiffness.pass && s.checks.jacobian.pass);
+    } catch (err) {
+      labSetMsg('CHECK / ' + err.message, false);
+    }
+  }
+
+  function renderLab() {
+    if (!LAB || !lab.sweep) return;
+    renderLabTable();
+    renderLabChart();
+    renderLabChecks();
+    renderLabQuality();
+    renderLabDigest();
+    var sel = $('lab-quality-level');
+    clear(sel);
+    lab.sweep.rows.forEach(function (r, i) {
+      var o = hEl('option', null, r.label + ' (n = ' + r.n + ')');
+      o.setAttribute('value', String(i));
+      sel.appendChild(o);
+    });
+    sel.value = String(lab.qualityLevel);
+    var allPass = lab.sweep.checks.stiffness.pass && lab.sweep.checks.jacobian.pass &&
+      lab.sweep.checks.patchScalar.pass && lab.sweep.checks.patchCST.pass;
+    labBadge('lab-slope-badge', 'p(L2) ' + lab.sweep.slopes.l2.toFixed(2) + ' / p(E) ' + lab.sweep.slopes.energy.toFixed(2), null);
+    labBadge('lab-checks-badge', allPass ? 'ALL PASS' : 'CHECK', allPass);
+    labBadge('lab-quality-badge', lab.sweep.rows[lab.qualityLevel].label.toUpperCase(), null);
+  }
+
+  function renderLabIdle() {
+    var svg = $('lab-chart');
+    if (svg) {
+      clear(svg);
+      svg.setAttribute('viewBox', '0 0 920 340');
+      svg.appendChild(svgText({ x: 460, y: 175, 'text-anchor': 'middle',
+        fill: 'var(--ink-3)', 'font-size': 13, 'font-family': 'var(--font-mono)' },
+        'RUN CONVERGENCE SWEEP to plot measured error against element size'));
+    }
+    var tb = $('lab-tbody');
+    if (tb) { clear(tb); var tr = hEl('tr'); var td = hEl('td', 'mono', 'no sweep yet'); td.setAttribute('colspan', '12'); tr.appendChild(td); tb.appendChild(tr); }
+    var ct = $('lab-checks-tbody');
+    if (ct) { clear(ct); appendRow(ct, 'Sweep', 'run a sweep to fill the checks'); }
+  }
+
+  function svgText(attrs, text) {
+    var e = svgEl('text', attrs);
+    e.textContent = String(text);
+    return e;
+  }
+
+  /* Log-log convergence chart: measured L2/energy error versus the max
+     element diameter, with O(h) and O(h^2) reference slopes. */
+  function renderLabChart() {
+    var svg = $('lab-chart'); clear(svg);
+    var W = 920, H = 340, L = 68, T = 20, R = 900, B = 294;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var rows = lab.sweep.rows;
+    var tiny = 1e-16;
+    var xs = rows.map(function (r) { return Math.log(r.h) / Math.LN10; });
+    var yL = rows.map(function (r) { return Math.log(Math.max(r.l2Rel, tiny)) / Math.LN10; });
+    var yE = rows.map(function (r) { return Math.log(Math.max(r.energyRel, tiny)) / Math.LN10; });
+    var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
+    var pad = (xMax - xMin) * 0.06 || 0.05;
+    xMin -= pad; xMax += pad;
+    var yMin = Math.floor(Math.min(Math.min.apply(null, yL), Math.min.apply(null, yE)) - 0.2);
+    var yMax = Math.ceil(Math.max(Math.max.apply(null, yL), Math.max.apply(null, yE)) + 0.2);
+    yMin = Math.max(yMin, -16);
+    if (yMax <= yMin) yMax = yMin + 1;
+    var px = function (x) { return L + (x - xMin) / (xMax - xMin) * (R - L); };
+    var py = function (y) { return T + (yMax - y) / (yMax - yMin) * (B - T); };
+    var axis = 'var(--ink-3)', grid = 'var(--grid)', accent = pal().accent, comp = pal().reaction;
+    for (var gy = yMin; gy <= yMax; gy++) {
+      svg.appendChild(svgEl('line', { x1: L, y1: py(gy), x2: R, y2: py(gy), stroke: grid, 'stroke-width': gy === 0 ? 1.4 : 1 }));
+      svg.appendChild(svgText({ x: L - 8, y: py(gy) + 4, 'text-anchor': 'end', fill: axis, 'font-size': 10.5, 'font-family': 'var(--font-mono)' }, '1e' + gy));
+    }
+    for (var gx = Math.ceil(xMin); gx <= xMax; gx++) {
+      svg.appendChild(svgEl('line', { x1: px(gx), y1: T, x2: px(gx), y2: B, stroke: grid, 'stroke-width': 1 }));
+      svg.appendChild(svgText({ x: px(gx), y: B + 16, 'text-anchor': 'middle', fill: axis, 'font-size': 10.5, 'font-family': 'var(--font-mono)' }, '1e' + gx));
+    }
+    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: 'var(--baseline)', 'stroke-width': 1 }));
+    /* Reference slopes anchored at the first measured point of each series. */
+    function refLine(x0, y0, slope, color) {
+      var y1 = y0 + slope * (xMin - x0), y2 = y0 + slope * (xMax - x0);
+      svg.appendChild(svgEl('line', { x1: px(xMin), y1: py(Math.min(Math.max(y1, yMin), yMax)),
+        x2: px(xMax), y2: py(Math.min(Math.max(y2, yMin), yMax)),
+        stroke: color, 'stroke-width': 1.2, 'stroke-dasharray': '7 5', opacity: 0.8 }));
+    }
+    refLine(xs[0], yE[0], 1, axis);
+    refLine(xs[0], yL[0], 2, axis);
+    function series(ys, color) {
+      var pts = xs.map(function (x, i) { return px(x).toFixed(2) + ',' + py(ys[i]).toFixed(2); }).join(' ');
+      svg.appendChild(svgEl('polyline', { points: pts, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+      xs.forEach(function (x, i) {
+        svg.appendChild(svgEl('circle', { cx: px(x), cy: py(ys[i]), r: 4, fill: 'var(--surface)', stroke: color, 'stroke-width': 2 }));
+      });
+    }
+    series(yE, comp);
+    series(yL, accent);
+    rows.forEach(function (r, i) {
+      svg.appendChild(svgText({ x: px(xs[i]), y: B + 30, 'text-anchor': 'middle', fill: axis, 'font-size': 9.5, 'font-family': 'var(--font-mono)' }, r.label.toLowerCase() + ' h=' + r.h.toPrecision(3)));
+    });
+    svg.appendChild(svgText({ x: (L + R) / 2, y: H - 4, 'text-anchor': 'middle', fill: axis, 'font-size': 10.5, 'font-family': 'var(--font-mono)' }, 'h = max element diameter (m), log scale'));
+    svg.appendChild(svgText({ x: 14, y: (T + B) / 2, 'text-anchor': 'middle', fill: axis, 'font-size': 10.5, 'font-family': 'var(--font-mono)', transform: 'rotate(-90 14 ' + ((T + B) / 2) + ')' }, 'relative error, log scale'));
+    var legend = $('lab-chart-legend'); clear(legend);
+    [['L2 norm', accent, false], ['energy norm', comp, false], ['O(h) reference', null, true], ['O(h^2) reference', null, true]].forEach(function (item) {
+      var k = hEl('span', 'key');
+      var sw = hEl('span', 'sw' + (item[2] ? ' dashed' : ''));
+      if (item[1]) sw.setAttribute('style', 'background:' + item[1]);
+      k.appendChild(sw); k.appendChild(hEl('span', null, item[0]));
+      legend.appendChild(k);
+    });
+  }
+
+  function renderLabTable() {
+    var tb = $('lab-tbody'); clear(tb);
+    lab.sweep.rows.forEach(function (r) {
+      var tr = hEl('tr');
+      var cells = [r.key.toUpperCase() + ' n=' + r.n, String(r.nodes), String(r.elements),
+        r.h.toPrecision(4), fmtLab(r.l2Rel), r.slopeL2 === null ? '-' : r.slopeL2.toFixed(3),
+        fmtLab(r.energyRel), r.slopeEnergy === null ? '-' : r.slopeEnergy.toFixed(3),
+        r.minAngle.toFixed(1), r.maxAspectRatio.toFixed(2), r.maxSkewness.toFixed(3),
+        String(r.pcgIterations)];
+      cells.forEach(function (c, i) {
+        var td = hEl('td', i === 0 ? 'lab-level-cell' : 'mono', c);
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+  }
+
+  function fmtLab(v) { return v === null || v === undefined || !isFinite(v) ? '-' : v.toExponential(2); }
+
+  function renderLabChecks() {
+    var tb = $('lab-checks-tbody');
+    clear(tb);
+    var s = lab.sweep, c = s.checks;
+    var maxIt = Math.max.apply(null, s.rows.map(function (r) { return r.pcgIterations; }));
+    appendRow(tb, 'Stiffness symmetry ||K - K^T||inf', fmtLab(c.stiffness.worstSymmetryInf) + ' < 1e-12', 'mono');
+    appendRow(tb, 'SPD witness', s.rows.map(function (r) { return r.spdMethod; }).join(' / ') + (c.stiffness.pass ? ' PASS' : ' FAIL'), 'mono');
+    appendRow(tb, 'Laplace null space |K*1|inf', fmtLab(c.stiffness.worstRowSum) + ' ~ 0', 'mono');
+    appendRow(tb, 'Scalar Irons patch residual', fmtLab(c.patchScalar.maxError) + ' < 1e-10', 'mono');
+    appendRow(tb, 'CST patch relative residual', fmtLab(c.patchCST.relativeResidual) + ' < 1e-12', 'mono');
+    appendRow(tb, 'Min signed element area', fmtLab(c.jacobian.minSignedArea) + ' m2 (Jacobian > 0)', 'mono');
+    appendRow(tb, 'PCG convergence', 'all levels converged, max ' + maxIt + ' iterations', 'mono');
+    appendRow(tb, 'Re-solve reproducibility', 'max difference ' + fmtLab(c.reproducibility.maxDifference), 'mono');
+  }
+
+  function renderLabQuality() {
+    var wrap = $('lab-quality'); clear(wrap);
+    var row = lab.sweep.rows[lab.qualityLevel];
+    var groups = [['minAngle', 'MIN ANGLE (deg)'], ['aspectRatio', 'ASPECT RATIO'], ['skewness', 'SKEWNESS']];
+    groups.forEach(function (g) {
+      wrap.appendChild(hEl('h3', null, g[1]));
+      var hist = LAB.qualityHistogram(row.quality, g[0]);
+      var total = Math.max(hist.total, 1);
+      for (var i = 0; i < hist.counts.length; i++) {
+        var lo = hist.edges[i], hi = hist.edges[i + 1];
+        var label = (hi >= 1e8 ? '>= ' + lo : lo + ' - ' + hi);
+        var rowEl = hEl('div', 'mode-bar-row');
+        rowEl.appendChild(hEl('span', 'mode-bar-idx', label));
+        var track = hEl('span', 'mode-bar-track');
+        var fill = hEl('span', 'mode-bar-fill');
+        fill.setAttribute('style', 'width:' + (hist.counts[i] / total * 100).toFixed(2) + '%');
+        track.appendChild(fill);
+        rowEl.appendChild(track);
+        rowEl.appendChild(hEl('span', 'mode-bar-val', String(hist.counts[i])));
+        wrap.appendChild(rowEl);
+      }
+    });
+    var q = row.quality.summary;
+    wrap.appendChild(hEl('p', 'lab-hint', row.label + ' mesh: ' + q.count + ' triangles, min angle ' +
+      q.minAngle.toFixed(2) + ' deg, worst aspect ' + q.maxAspectRatio.toFixed(3) +
+      ', worst skewness ' + q.maxSkewness.toFixed(3) + ', min area ' + fmtLab(q.minArea) + ' m2.'));
+  }
+
+  function renderLabDigest() {
+    var d = $('lab-digest'); d.textContent = '';
+    d.appendChild(hEl('strong', null, 'SHA-256 '));
+    d.appendChild(hEl('span', null, lab.report.integrity.hash));
+    d.appendChild(hEl('span', null, '  (unkeyed tamper-detection digest, not a signature)'));
+    Array.prototype.forEach.call(document.getElementsByClassName('dl-btn'), function (b) {
+      if (b.getAttribute('data-lab-export')) b.disabled = false;
+    });
+    ['lab-verify', 'lab-tamper'].forEach(function (id) { var b = $(id); if (b) b.disabled = false; });
+  }
+
+  function runLabSelfTests() {
+    if (!LAB) { labSetMsg('The lab module did not load.', false); return; }
+    labSetMsg('Running self-tests...');
+    try {
+      lab.selfTests = LAB.runSelfTests();
+      var panel = $('lab-selftest-panel'); clear(panel);
+      lab.selfTests.tests.forEach(function (t) {
+        var row = hEl('div', 'selftest-row');
+        var chip = hEl('span', 'selftest-chip', t.pass ? 'PASS' : 'FAIL');
+        if (!t.pass) chip.setAttribute('data-state', 'fail');
+        row.appendChild(chip);
+        var body = hEl('div');
+        body.appendChild(hEl('div', 'selftest-name', t.name));
+        if (t.detail) body.appendChild(hEl('div', 'selftest-detail', t.detail));
+        row.appendChild(body);
+        panel.appendChild(row);
+      });
+      labBadge('lab-selftest-badge', lab.selfTests.passed + '/' + lab.selfTests.total + ' PASS', lab.selfTests.allPass);
+      labSetMsg('Self-tests: ' + lab.selfTests.passed + ' of ' + lab.selfTests.total + ' passed.', lab.selfTests.allPass);
+    } catch (err) {
+      labSetMsg('CHECK / ' + err.message, false);
+    }
+  }
+
+  function labVerify() {
+    if (!LAB || !lab.report) return;
+    var r = LAB.verifyReport(lab.report);
+    labSetMsg(r.pass ?
+      'PASS / digest ' + r.computed.slice(0, 20) + '... matches the embedded stamp.' :
+      'MISMATCH / computed ' + r.computed.slice(0, 20) + '... vs embedded ' + (r.embedded || '').slice(0, 20) + '...', r.pass);
+  }
+
+  function labTamper() {
+    if (!LAB || !lab.report) return;
+    var mutated = JSON.parse(JSON.stringify(lab.report));
+    mutated.rows[0].l2Rel = mutated.rows[0].l2Rel * 1.37;
+    var r = LAB.verifyReport(mutated);
+    labSetMsg(!r.pass ?
+      'Tamper detected as expected: a mutated row hashes to ' + r.computed.slice(0, 20) + '... vs embedded ' + r.embedded.slice(0, 20) + '...' :
+      'UNEXPECTED / the digest did not catch the edit.', !r.pass);
+  }
+
+  function labExport(kind) {
+    if (!LAB || !lab.sweep || !lab.report) return;
+    if (kind === 'json') download('meshlab-verification.json', LAB.reportJson(lab.report), 'application/json');
+    else if (kind === 'csv') download('meshlab-verification.csv', LAB.reportCsv(lab.sweep), 'text/csv');
+    else if (kind === 'md') download('meshlab-verification.md', LAB.reportMarkdown(lab.report), 'text/markdown');
+    else if (kind === 'vtk') download('meshlab-verification.vtk', LAB.reportVtk(lab.sweep, lab.report), 'text/plain');
+  }
+
+  function labBookmark() {
+    if (!LAB) return;
+    var hash = LAB.encodeBookmarkHash(labStateForUrl());
+    if (typeof location !== 'undefined') location.hash = hash;
+    labSetMsg('Bookmark written to the URL: ' + hash, true);
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === 'light' ? 'light' : 'dark';
+    var root = document.documentElement;
+    if (root && root.setAttribute) root.setAttribute('data-theme', state.theme);
+    var b = $('theme-toggle');
+    if (!b) return;
+    b.setAttribute('aria-pressed', state.theme === 'dark' ? 'true' : 'false');
+    $('theme-label').textContent = state.theme === 'dark' ? 'LIGHT MODE' : 'DARK MODE';
+    b.setAttribute('title', state.theme === 'dark' ?
+      'Switch to light blueprint mode' : 'Switch to dark slate mode');
+  }
+
   /* ---------- wiring ---------- */
 
   function init() {
@@ -1742,6 +2086,7 @@
         state.view = 'stress'; syncViewSelect();
       }
       renderAll();
+      syncHash();
     });
     $('scale-range').addEventListener('input', function (e) {
       var v = Number((e.target && e.target.value) || 100);
@@ -1756,6 +2101,7 @@
       $('scale-output').textContent = state.scale + 'x';
       renderStats();
       renderCanvas();
+      syncHash();
     });
     $('load-range').addEventListener('input', function (e) {
       var load = Number(e.target.value);
@@ -1774,28 +2120,28 @@
       });
     });
     $('toggle-ghost').addEventListener('change', function (e) {
-      state.ghost = !!(e.target && e.target.checked); renderLegend(); renderCanvas();
+      state.ghost = !!(e.target && e.target.checked); renderLegend(); renderCanvas(); syncHash();
     });
     $('toggle-reactions').addEventListener('change', function (e) {
-      state.reactions = !!(e.target && e.target.checked); renderCanvas();
+      state.reactions = !!(e.target && e.target.checked); renderCanvas(); syncHash();
     });
     $('toggle-grid').addEventListener('change', function (e) {
-      state.grid = !!(e.target && e.target.checked); renderCanvas();
+      state.grid = !!(e.target && e.target.checked); renderCanvas(); syncHash();
     });
     $('member-filter').addEventListener('change', function (e) {
-      state.filter = (e.target && e.target.value) || 'all'; if (state.kind === 'field') fieldTable(); else renderTable();
+      state.filter = (e.target && e.target.value) || 'all'; if (state.kind === 'field') fieldTable(); else renderTable(); syncHash();
     });
     $('mode-select').addEventListener('change', function (e) {
       var index = Number((e.target && e.target.value) || 0);
       if (!isFinite(index) || !state.modes || !state.modes.modes.length) return;
       state.modeIndex = clamp(Math.floor(index), 0, state.modes.modes.length - 1);
-      renderModeScrub(); renderModeBars(); renderCanvas();
+      renderModeScrub(); renderModeBars(); renderCanvas(); syncHash();
     });
     $('mode-phase').addEventListener('input', function (e) {
       var phase = Number((e.target && e.target.value) || 0);
       if (!isFinite(phase)) return;
       state.phase = clamp(phase, 0, 360);
-      renderModeScrub(); renderCanvas();
+      renderModeScrub(); renderCanvas(); syncHash();
     });
     $('mode-play').addEventListener('click', function () {
       if (reducedMotion) { $('status-message').textContent = 'Reduced motion is enabled. Use the phase slider to inspect each mode.'; return; }
@@ -1807,27 +2153,71 @@
       if (typeof requestAnimationFrame === 'function' && animationFrame === null) animationFrame = requestAnimationFrame(tickAnimation);
     });
     $('theme-toggle').addEventListener('click', function () {
-      state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      var root = document.documentElement;
-      if (root && root.setAttribute) root.setAttribute('data-theme', state.theme);
-      var b = $('theme-toggle');
-      b.setAttribute('aria-pressed', state.theme === 'dark' ? 'true' : 'false');
-      $('theme-label').textContent = state.theme === 'dark' ? 'LIGHT MODE' : 'DARK MODE';
-      b.setAttribute('title', state.theme === 'dark' ?
-        'Switch to light blueprint mode' : 'Switch to dark slate mode');
+      setTheme(state.theme === 'dark' ? 'light' : 'dark');
       if (state.kind === 'field') renderFieldAll();
       else { renderLegend(); renderCanvas(); renderTable(); renderModeBars(); }
+      syncHash();
     });
     var dlButtons = document.getElementsByClassName
       ? document.getElementsByClassName('dl-btn') : [];
     Array.prototype.forEach.call(dlButtons, function (b) {
+      if (b.getAttribute('data-lab-export')) return;
       b.addEventListener('click', function () {
         doExport(b.getAttribute('data-export'));
       });
     });
 
+    /* Verification lab wiring. */
+    var labProblemSel = $('lab-problem');
+    if (LAB && labProblemSel) {
+      LAB.listProblems().forEach(function (p) {
+        var o = hEl('option', null, p.name);
+        o.setAttribute('value', p.key);
+        labProblemSel.appendChild(o);
+      });
+      labProblemSel.value = lab.problem;
+      labProblemSel.addEventListener('change', function (e) {
+        lab.problem = (e.target && e.target.value) || lab.problem;
+        labProblemNote();
+      });
+      $('lab-levels').addEventListener('change', function (e) {
+        lab.levels = (e.target && e.target.value) || lab.levels;
+      });
+      $('lab-quality-level').addEventListener('change', function (e) {
+        var i = Number((e.target && e.target.value) || 0);
+        if (Number.isInteger(i) && lab.sweep && i >= 0 && i < lab.sweep.rows.length) {
+          lab.qualityLevel = i;
+          renderLabQuality();
+          labBadge('lab-quality-badge', lab.sweep.rows[i].label.toUpperCase(), null);
+        }
+      });
+      $('lab-run').addEventListener('click', runLabSweep);
+      $('lab-selftest-btn').addEventListener('click', runLabSelfTests);
+      $('lab-bookmark').addEventListener('click', labBookmark);
+      $('lab-verify').addEventListener('click', labVerify);
+      $('lab-tamper').addEventListener('click', labTamper);
+      Array.prototype.forEach.call(dlButtons, function (b) {
+        var kind = b.getAttribute('data-lab-export');
+        if (kind) b.addEventListener('click', function () { labExport(kind); });
+      });
+      labProblemNote();
+      renderLabIdle();
+    }
+    /* Strict #ml= bookmark restore and live re-application. */
+    var restored = null;
+    if (typeof location !== 'undefined' && typeof location.hash === 'string' && LAB) {
+      restored = LAB.decodeBookmark(location.hash);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('hashchange', function () {
+        if (!LAB || typeof location === 'undefined') return;
+        var dec = LAB.decodeBookmark(location.hash || '');
+        if (dec) restoreHashState(dec);
+      });
+    }
+
     document.addEventListener('visibilitychange', function () { if (document.hidden) stopAnimation(); });
-    updateAnalysis(state.key);
+    if (restored) restoreHashState(restored); else updateAnalysis(state.key);
   }
 
   init();
