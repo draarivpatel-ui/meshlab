@@ -1033,3 +1033,27 @@ test('project source files contain no restricted vendor references', () => {
     assert.ok(!/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(src), f + ' contains a personal contact address');
   });
 });
+
+test('README suite counts cover every declared test and sum to the total', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const total = /(\d+)\s+tests passed/.exec(readme);
+  assert.ok(total, 'README must state the passing test count');
+  const suites = [
+    ['test.js', /(\d+)\s+structural\/export checks/],
+    ['numerics.test.js', /(\d+)\s+numerical and edge case checks/],
+    ['ui.test.js', /(\d+)\s+DOM\/interface checks/],
+    ['femlab.test.js', /(\d+)\s+verification-lab engine checks/],
+    ['lab-ui.test.js', /(\d+)\s+lab DOM checks/]
+  ];
+  let claimed = 0;
+  for (const [file, pattern] of suites) {
+    const claim = pattern.exec(readme);
+    assert.ok(claim, 'README must state the ' + file + ' check count');
+    const declared = (fs.readFileSync(path.join(__dirname, file), 'utf8').match(/^test\s*\(/gm) || []).length;
+    assert.ok(Number(claim[1]) >= declared, 'README claims ' + claim[1] + ' ' + file + ' checks but ' + declared + ' are declared');
+    claimed += Number(claim[1]);
+  }
+  assert.equal(Number(total[1]), claimed, 'README total must equal the sum of the per-suite claims');
+});
