@@ -544,7 +544,7 @@ input[type="range"]::-moz-range-thumb {
 .lab-digest strong { color: var(--ink-2); font-weight: 600; }
 .lab-export-row { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 14px 4px; }
 .lab-export-row .dl-btn[disabled] { opacity: 0.45; cursor: default; }
-.lab-verify-msg { margin: 0; padding: 6px 14px 12px; font-size: 11px; color: var(--ink-2); min-height: 28px; }
+.lab-verify-msg { margin: 0; padding: 6px 14px 12px; font-size: 11px; color: var(--ink-2); min-height: 28px; overflow-wrap: anywhere; }
 .lab-verify-msg[data-state="good"] { color: var(--good); }
 .lab-verify-msg[data-state="critical"] { color: var(--critical); }
 .lab-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
@@ -558,7 +558,8 @@ input[type="range"]::-moz-range-thumb {
 .selftest-chip { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: var(--good); }
 .selftest-chip[data-state="fail"] { color: var(--critical); }
 .selftest-name { font-size: 11px; color: var(--ink); }
-.selftest-detail { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); }
+.selftest-detail { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); overflow-wrap: anywhere; }
+.selftest-row > div { min-width: 0; }
 #lab-table .lab-level-cell { font-family: var(--font-mono); font-size: 10px; }
 #lab-tbody td.mono { font-family: var(--font-mono); }
 @media (max-width: 1080px) { .lab-body, .lab-columns { grid-template-columns: minmax(0, 1fr); } }
