@@ -682,3 +682,21 @@ test('scalar load vectors in the top level loads array fail closed', () => {
   close(ok.equilibrium.sumFy, ok.nodes.reduce((s, n) => s + n.load[1], 0), 1e-9);
 });
 
+
+
+test('batch4 hardening covers invisible CSV prefixes, plain decimal bookmarks and emoji safe VTK titles', () => {
+  for (const input of ['\u200b=cmd', '\ufeff=cmd', '\u00a0=cmd', '\u2060@cmd', ' \u200b\t=cmd']) {
+    const out = M.csvEscape(input);
+    assert.ok(out.startsWith("'") || out.startsWith("\"'"), input + ' -> ' + out);
+  }
+  assert.ok(!String(M.csvEscape(-12.5)).includes("'"));
+  const LAB2 = require('./fem-lab.js');
+  const encoded = LAB2.encodeBookmark({ l: 1e-7 });
+  assert.ok(encoded.includes('l=0.0000001'), encoded);
+  assert.equal(LAB2.decodeBookmark(encoded).l, 1e-7);
+  const mesh = { nodes: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }], elements: [{ nodes: [0, 1, 2] }] };
+  const title = 'x'.repeat(254) + '\u{1f600}' + 'tail';
+  const vtk = F.exportVtk(mesh, { title });
+  assert.ok(!vtk.includes('\uFFFD'));
+  assert.ok(!vtk.includes('tail'));
+});

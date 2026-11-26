@@ -720,7 +720,7 @@
       el.nodes.forEach(function (id) { if (!Number.isInteger(id) || id < 0 || id >= n) throw new Error('MeshLab: VTK export found an invalid node reference'); });
       cellInts += el.nodes.length + 1;
     });
-    var title = String(data.title === undefined ? 'MeshLab unstructured grid' : data.title).replace(/[\r\n]+/g, ' ').slice(0, 255);
+    var title = Array.from(String(data.title === undefined ? 'MeshLab unstructured grid' : data.title).replace(/[\r\n]+/g, ' ')).slice(0, 255).join('');
     var num = function (v) {
       var x = finite(Number(v), 'VTK value');
       if (x === 0) x = 0;

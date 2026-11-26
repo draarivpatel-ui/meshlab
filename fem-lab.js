@@ -763,12 +763,36 @@
     ph: { type: 'number', min: 0, max: 360 }
   };
 
+  function plainDecimal(v) {
+    if (!Number.isFinite(v)) return String(v);
+    if (Object.is(v, -0)) return '0';
+    var s = String(v);
+    if (!/[eE]/.test(s)) return s;
+    var parts = s.toLowerCase().split('e');
+    var coeff = parts[0], exp = Number(parts[1]);
+    var neg = coeff.charAt(0) === '-';
+    if (neg) coeff = coeff.slice(1);
+    var bits = coeff.split('.');
+    var digits = bits.join('');
+    var point = bits[0].length + exp;
+    var out;
+    if (point <= 0) out = '0.' + '0'.repeat(-point) + digits;
+    else if (point >= digits.length) out = digits + '0'.repeat(point - digits.length);
+    else out = digits.slice(0, point) + '.' + digits.slice(point);
+    out = out.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    return (neg ? '-' : '') + out;
+  }
+
   function encodeBookmark(state) {
     var pairs = [];
     ['p', 'v', 'l', 's', 'r', 'gh', 'rx', 'g', 'f', 't', 'm', 'ph'].forEach(function (k) {
       var v = state[k];
       if (v === undefined || v === null) return;
       if (BOOKMARK_KEYS[k].type === 'flag') { pairs.push(k + '=' + (v ? '1' : '0')); return; }
+      if (BOOKMARK_KEYS[k].type === 'number' && typeof v === 'number' && Number.isFinite(v)) {
+        pairs.push(k + '=' + plainDecimal(v));
+        return;
+      }
       pairs.push(k + '=' + String(v));
     });
     return 'ml.1.' + pairs.join('&');

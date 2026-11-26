@@ -1255,7 +1255,7 @@
     } else {
       s = value === null || value === undefined ? '' : String(value);
     }
-    if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (typeof value !== 'number' && /^[\s\p{Cf}\p{Cc}]*[=+\-@\t\r]/u.test(s)) s = "'" + s;
     if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
