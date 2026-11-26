@@ -60,10 +60,10 @@ The force count in `m + r - dj` is reported alongside the solved stiffness syste
 ## Verification
 
 ```sh
-node --test --test-reporter=spec test.js numerics.test.js ui.test.js femlab.test.js lab-ui.test.js
+node --test --test-reporter=spec test.js numerics.test.js ui.test.js femlab.test.js lab-ui.test.js static-integrity.test.cjs
 ```
 
-**467 tests passed, 0 failed, 0 skipped.** The suites contain 103 structural/export checks, 79 numerical and edge case checks, 38 DOM/interface checks, 172 verification-lab engine checks and 75 lab DOM checks. All test code uses built in Node modules.
+**468 tests passed, 0 failed, 0 skipped.** The suites contain 103 structural/export checks, 79 numerical and edge case checks, 38 DOM/interface checks, 172 verification-lab engine checks, 75 lab DOM checks and 1 static-integrity regression check. All test code uses built in Node modules.
 
 | Reproduced check | Verified value |
 | --- | --- |

@@ -1045,7 +1045,8 @@ test('README suite counts cover every declared test and sum to the total', () =>
     ['numerics.test.js', /(\d+)\s+numerical and edge case checks/],
     ['ui.test.js', /(\d+)\s+DOM\/interface checks/],
     ['femlab.test.js', /(\d+)\s+verification-lab engine checks/],
-    ['lab-ui.test.js', /(\d+)\s+lab DOM checks/]
+    ['lab-ui.test.js', /(\d+)\s+lab DOM checks/],
+    ['static-integrity.test.cjs', /(\d+)\s+static-integrity regression check/]
   ];
   let claimed = 0;
   for (const [file, pattern] of suites) {

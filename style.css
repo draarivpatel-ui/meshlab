@@ -564,3 +564,24 @@ input[type="range"]::-moz-range-thumb {
 #lab-tbody td.mono { font-family: var(--font-mono); }
 @media (max-width: 1080px) { .lab-body, .lab-columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .lab-panel { margin-left: 14px; margin-right: 14px; } .lab-controls .table-filter { width: 100%; } .lab-controls .table-filter select { flex: 1; } }
+
+@media print {
+  @page { margin: 0.5in; }
+  html[data-theme="dark"], html[data-theme="light"], :root {
+    --page: #fff; --surface: #fff; --surface-2: #fff; --surface-3: #f4f4f4;
+    --ink: #111; --ink-2: #222; --ink-3: #333; --line: #888; --grid: #ddd;
+    --baseline: #999; --shadow: none;
+  }
+  body { background: #fff !important; background-image: none !important; color: #111 !important; }
+  .skip-link, .theme-btn, .showcase, .filter-bar, .panel-actions,
+  .lab-controls, .lab-export-row, .site-footer, select, input { display: none !important; }
+  .workspace, .lab-body, .lab-columns { display: block !important; padding-left: 0 !important; padding-right: 0 !important; }
+  .canvas-panel, .card, .table-panel, .lab-panel {
+    background: #fff !important; color: #111 !important; border-color: #888 !important;
+    box-shadow: none !important; break-inside: avoid;
+  }
+  .table-scroll { max-height: none !important; overflow: visible !important; }
+  .data-table thead th { position: static !important; background: #fff !important; }
+  .data-table thead button { color: #111 !important; background: none !important; border: 0 !important; padding: 0 !important; }
+  svg { max-width: 100% !important; height: auto !important; }
+}
