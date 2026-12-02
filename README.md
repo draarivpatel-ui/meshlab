@@ -4,7 +4,7 @@
 
 MeshLab is an engineering workbench you can open in a browser and inspect immediately. Trace the load path through a bridge, push a crane through its yield limit, reveal the stress concentration around a hole, or follow heat across an irregular triangular mesh. Every result comes from a numerical solve with inspectable measurements and a reproducibility check.
 
-**[Open the workbench](https://aariv.me/meshlab/)**
+**[Open the workbench](https://aariv.xyz/meshlab/)**
 
 No package installation, external assets, build step, service, or runtime dependency is required. The complete application also works by opening `index.html` directly, including offline.
 
